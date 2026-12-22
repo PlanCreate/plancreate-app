@@ -18,6 +18,13 @@ export async function middleware(request: NextRequest) {
       },
     },
   );
+  // If Supabase sends the sign-in link to the bare address, finish sign-in anyway.
+  const code = request.nextUrl.searchParams.get("code");
+  if (code && !request.nextUrl.pathname.startsWith("/auth")) {
+    const url = request.nextUrl.clone();
+    url.pathname = "/auth/callback";
+    return NextResponse.redirect(url);
+  }
   const { data } = await supabase.auth.getUser();
   const path = request.nextUrl.pathname;
   const open = path.startsWith("/login") || path.startsWith("/auth");
