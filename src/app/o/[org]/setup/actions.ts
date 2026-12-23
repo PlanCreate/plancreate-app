@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { loadOrg } from "@/lib/org";
 import { sendInvite } from "@/lib/supabase/admin";
+type Ctx = Awaited<ReturnType<typeof loadOrg>>;
 
 const s = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const n = (f: FormData, k: string) => { const v = s(f, k); return v === "" ? null : Number(v); };
@@ -22,11 +23,13 @@ async function site() {
   const h = await headers();
   return `${h.get("x-forwarded-proto") ?? "https"}://${h.get("x-forwarded-host") ?? h.get("host")}`;
 }
-async function invite(email: string, orgName: string) {
+async function invite(supabase: Ctx["supabase"], memberId: string, email: string, orgName: string) {
   const r = await sendInvite(email, orgName, await site());
+  if (r === "sent" || r === "existing") await supabase.from("members").update({ invited_at: new Date().toISOString() }).eq("id", memberId);
   return r === "sent" ? `An invitation email is on its way to ${email}.`
     : r === "existing" ? `They already have a PlanCreate login, so they can sign in with ${email}.`
-    : `Tell them to sign in at ${await site()} with ${email}.`;
+    : r === "off" ? `Invitations aren’t switched on yet. Tell them to sign in at ${await site()} with ${email}.`
+    : `The invitation to ${email} didn’t send. Try "Send invite" again in a few minutes.`;
 }
 function done(id: string, tab: string, f: FormData, msg: string) {
   revalidatePath(`/o/${id}`, "layout");
@@ -63,13 +66,14 @@ export async function addMember(f: FormData) {
   f.set("_orgname", org.name);
   const email = s(f, "email").toLowerCase();
   if (!s(f, "name") || !email) fail(id, "team", f, "Add a name and an email address.");
-  const { error } = await supabase.from("members").insert({
+  const { data: row, error } = await supabase.from("members").insert({
     org_id: id, name: s(f, "name"), email, is_team: true,
     is_manager: on(f, "is_manager"), is_admin: on(f, "is_admin"),
     jobs: f.getAll("jobs").map(String), weekly_hours: n(f, "hours") ?? 0,
-  });
-  if (error) fail(id, "team", f, error.code === "23505" ? "Someone with that email is already in this account." : error.message);
-  done(id, "team", f, `${s(f, "name")} added. ${await invite(email, ctxName(f))}`);
+  }).select("id").single();
+  if (error || !row) fail(id, "team", f, error?.code === "23505" ? "Someone with that email is already in this account." : error?.message ?? "That didn’t save.");
+  const note = on(f, "send_now") ? await invite(supabase, row.id, email, ctxName(f)) : "No invitation sent yet. Use “Send invitations” when you’re ready.";
+  done(id, "team", f, `${s(f, "name")} added. ${note}`);
 }
 export async function saveMember(f: FormData) {
   const { id, supabase, me } = await admin(f);
@@ -181,7 +185,8 @@ export async function inviteUser(f: FormData) {
   }
   const { error } = await supabase.from("ministry_members").upsert({ ministry_id: mid, member_id: memberId, org_id: id, status: "confirmed" });
   if (error) fail(id, "users", f, error.message);
-  done(id, "users", f, `${s(f, "name")} added. ${await invite(email, org.name)}`);
+  const note = on(f, "send_now") ? await invite(supabase, memberId!, email, org.name) : "No invitation sent yet. Use “Send invitations” when you’re ready.";
+  done(id, "users", f, `${s(f, "name")} added. ${note}`);
 }
 export async function confirmUser(f: FormData) {
   const { id, supabase } = await admin(f);
@@ -202,8 +207,26 @@ export async function removeFromMinistry(f: FormData) {
 export async function reinvite(f: FormData) {
   const { id, supabase, org } = await admin(f);
   const tab = s(f, "tab") || "team";
-  const { data: m } = await supabase.from("members").select("email,user_id").eq("id", s(f, "member")).eq("org_id", id).maybeSingle();
+  const { data: m } = await supabase.from("members").select("id,email,user_id").eq("id", s(f, "member")).eq("org_id", id).maybeSingle();
   if (!m) fail(id, tab, f, "Couldn’t find that person.");
   if (m.user_id) fail(id, tab, f, "They’ve already signed in.");
-  done(id, tab, f, await invite(m.email, org.name));
+  done(id, tab, f, await invite(supabase, m.id, m.email, org.name));
+}
+
+// Invite everyone on this tab who hasn't been invited yet.
+export async function inviteAll(f: FormData) {
+  const { id, supabase, org } = await admin(f);
+  const tab = s(f, "tab") === "users" ? "users" : "team";
+  let q = supabase.from("members").select("id,email").eq("org_id", id).is("user_id", null).is("invited_at", null);
+  q = tab === "team" ? q.or("is_team.eq.true,is_manager.eq.true,is_admin.eq.true") : q.eq("is_team", false).eq("is_manager", false).eq("is_admin", false);
+  const { data: list } = await q;
+  if (!list?.length) fail(id, tab, f, "Everyone here has already been invited.");
+  let sent = 0, off = false;
+  for (const m of list) {
+    const r = await sendInvite(m.email, org.name, await site());
+    if (r === "off") { off = true; break; }
+    if (r === "sent" || r === "existing") { sent++; await supabase.from("members").update({ invited_at: new Date().toISOString() }).eq("id", m.id); }
+  }
+  if (off) fail(id, tab, f, "Invitations aren’t switched on yet: the app is missing its secret key.");
+  done(id, tab, f, sent === list.length ? `Invitations sent to ${sent} ${sent === 1 ? "person" : "people"}.` : `Sent ${sent} of ${list.length}. Try again in a few minutes for the rest.`);
 }

@@ -122,6 +122,7 @@ async function Team({ ctx, hidden }: P) {
   return (
     <div className="g">
       <p className="mute">Check every role a person fills. Managers see everyone’s work. Admins can change setup.</p>
+      <InviteBar ctx={ctx} hidden={hidden} tab="team" waiting={(people ?? []).filter((m) => !m.user_id && !m.invited_at).length} />
       {(people ?? []).map((m) => (
         <form key={m.id} action={A.saveMember} className="set">
           {hidden}<input type="hidden" name="member" value={m.id} />
@@ -138,7 +139,7 @@ async function Team({ ctx, hidden }: P) {
           <div className="row">
             <button className="pri">Save</button>
             {m.id !== me.id && <button formAction={A.removeMember}>Remove</button>}
-            {!m.user_id && <><small className="mute">Hasn’t signed in yet.</small><button className="lnk" formAction={A.reinvite} name="tab" value="team">Send invite again</button></>}
+            {!m.user_id && <><small className="mute">{m.invited_at ? "Invited, hasn’t signed in yet." : "Not invited yet."}</small><button className="lnk" formAction={A.reinvite} name="tab" value="team">{m.invited_at ? "Send invite again" : "Send invite"}</button></>}
           </div>
         </form>
       ))}
@@ -155,6 +156,7 @@ async function Team({ ctx, hidden }: P) {
           <label className="chk"><input type="checkbox" name="is_admin" /> Admin</label>
         </div>
         {roles()}
+        <label className="chk"><input type="checkbox" name="send_now" defaultChecked={org.setup_done} /> Send their invitation email now</label>
         <div><button className="pri">Add</button></div>
       </form>
     </div>
@@ -282,13 +284,14 @@ async function Users({ ctx, hidden }: P) {
   const [{ data: ms }, { data: mm }, { data: people }] = await Promise.all([
     supabase.from("ministries").select("id,name").eq("org_id", org.id).order("name"),
     supabase.from("ministry_members").select("*").eq("org_id", org.id),
-    supabase.from("members").select("id,name,email,user_id").eq("org_id", org.id),
+    supabase.from("members").select("id,name,email,user_id,invited_at,is_team,is_manager,is_admin").eq("org_id", org.id),
   ]);
   const who = (id: string) => (people ?? []).find((p) => p.id === id);
   const pending = (mm ?? []).filter((x) => x.status === "pending");
   return (
     <div className="g">
       <p className="mute">Users request designs. They see only their {w.ministries}’ campaigns{org.charge ? " and budgets" : ""}.</p>
+      <InviteBar ctx={ctx} hidden={hidden} tab="users" waiting={(people ?? []).filter((p) => !p.user_id && !p.invited_at && !p.is_team && !p.is_manager && !p.is_admin && (mm ?? []).some((x) => x.member_id === p.id)).length} />
       {pending.map((x) => (
         <form key={x.ministry_id + x.member_id} action={A.confirmUser} className="note row sp">
           {hidden}<input type="hidden" name="ministry" value={x.ministry_id} /><input type="hidden" name="member" value={x.member_id} />
@@ -306,8 +309,9 @@ async function Users({ ctx, hidden }: P) {
               <label>Email<input name="email" type="email" required /></label>
               <label>{w.Ministry}<select name="ministry" required defaultValue=""><option value="" disabled>Choose…</option>{(ms ?? []).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label>
             </div>
+            <label className="chk"><input type="checkbox" name="send_now" defaultChecked={org.setup_done} /> Send their invitation email now</label>
             <div><button className="pri">Add user</button></div>
-            <small className="mute">They get an email inviting them to sign in. No password needed.</small>
+            <small className="mute">The invitation lets them sign in with this email. No password needed.</small>
           </>
         )}
       </form>
@@ -322,8 +326,8 @@ async function Users({ ctx, hidden }: P) {
               return (
                 <form key={x.member_id} action={A.removeFromMinistry} className="row sp">
                   {hidden}<input type="hidden" name="ministry" value={m.id} /><input type="hidden" name="member" value={x.member_id} />
-                  <span>{p?.name} <span className="mute">{p?.email}{p && !p.user_id ? " · hasn’t signed in yet" : ""}</span></span>
-                  <span className="row">{p && !p.user_id && <button className="lnk" formAction={A.reinvite} name="tab" value="users">Send invite again</button>}<button className="lnk">Remove</button></span>
+                  <span>{p?.name} <span className="mute">{p?.email}{p && !p.user_id ? (p.invited_at ? " · invited, hasn’t signed in yet" : " · not invited yet") : ""}</span></span>
+                  <span className="row">{p && !p.user_id && <button className="lnk" formAction={A.reinvite} name="tab" value="users">{p.invited_at ? "Send invite again" : "Send invite"}</button>}<button className="lnk">Remove</button></span>
                 </form>
               );
             })}
@@ -350,6 +354,17 @@ function Look({ ctx, hidden }: P) {
       <label>Header color<input type="color" name="head_color" defaultValue={org.head_color ?? "#262626"} style={{ width: 90, padding: 4 }} /></label>
       <small className="mute">Logo upload comes in the next stage.</small>
       <div><button className="pri">Save</button></div>
+    </form>
+  );
+}
+
+function InviteBar({ hidden, tab, waiting }: P & { tab: string; waiting: number }) {
+  if (!waiting) return null;
+  return (
+    <form action={A.inviteAll} className="note row sp">
+      {hidden}<input type="hidden" name="tab" value={tab} />
+      <span><b>{waiting} {waiting === 1 ? "person hasn’t" : "people haven’t"}</b> been invited yet.</span>
+      <button className="pri">Send {waiting === 1 ? "invitation" : `all ${waiting} invitations`}</button>
     </form>
   );
 }

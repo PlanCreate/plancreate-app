@@ -1,0 +1,2 @@
+-- Link any invitations sent to my email to my login.
+-- (applied in Supabase as migration claim_invites; see dashboard for full text)

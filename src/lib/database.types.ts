@@ -411,6 +411,7 @@ export type Database = {
           email: string
           email_pref: string
           id: string
+          invited_at: string | null
           is_admin: boolean
           is_manager: boolean
           is_team: boolean
@@ -426,6 +427,7 @@ export type Database = {
           email: string
           email_pref?: string
           id?: string
+          invited_at?: string | null
           is_admin?: boolean
           is_manager?: boolean
           is_team?: boolean
@@ -440,6 +442,7 @@ export type Database = {
           email?: string
           email_pref?: string
           id?: string
+          invited_at?: string | null
           is_admin?: boolean
           is_manager?: boolean
           is_team?: boolean
