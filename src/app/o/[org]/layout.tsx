@@ -8,6 +8,7 @@ export default async function OrgLayout({ children, params }: { children: React.
   const { org, staff, admin, me, w } = await loadOrg(id);
   const links = [
     { href: `/o/${id}/campaigns`, label: "Campaigns" },
+    { href: `/o/${id}/request`, label: "New request" },
     ...(staff ? [{ href: `/o/${id}/work`, label: me.is_manager || me.is_admin ? "Team work" : "My work" }] : []),
     ...(admin ? [{ href: `/o/${id}/setup/general`, label: "Setup" }] : []),
     ...(admin && !org.setup_done ? [{ href: `/o/${id}/begin`, label: "Get started" }] : []),

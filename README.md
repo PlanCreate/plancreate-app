@@ -12,3 +12,8 @@ Media requests and workload for church teams and creative studios. Created to cr
 
 ## Stage 1 (this version)
 Sign in by email link, start an account, Get started steps, and Setup: General, Team, Formats with deadlines, Ministries with budgets, Users, Look.
+
+## Stage 2
+Request form (multiple ministries, multiple air dates, too-soon dates become rush requests), campaigns list with calendar,
+campaign page (status, designer, lead, deadlines and checklists with due dates, approval, discussion with inline YouTube/Vimeo/Drive proofs),
+and My work / Team work.
