@@ -104,6 +104,7 @@ export async function addFormat(f: FormData) {
   const { error } = await supabase.from("formats").insert({
     org_id: id, name: s(f, "name"), request_days: days, cost: n(f, "cost") ?? 0,
     lead_member_id: s(f, "lead") || null, backup_member_id: s(f, "backup") || null,
+    section_id: s(f, "section") || null, sort: 1000,
   });
   if (error) fail(id, "formats", f, error.message);
   done(id, "formats", f, `${s(f, "name")} added. Open it to add its deadlines.`);
@@ -250,4 +251,41 @@ export async function inviteAll(f: FormData) {
   }
   if (off) fail(id, tab, f, "Invitations aren’t switched on yet: the app is missing its secret key.");
   done(id, tab, f, sent === list.length ? `Invitations sent to ${sent} ${sent === 1 ? "person" : "people"}.` : `Sent ${sent} of ${list.length}. Try again in a few minutes for the rest.`);
+}
+
+// Format sections and order
+export async function addSection(f: FormData) {
+  const { id, supabase } = await admin(f);
+  if (!s(f, "name")) fail(id, "formats", f, "Give the heading a name.");
+  const { data: last } = await supabase.from("format_sections").select("sort").eq("org_id", id).order("sort", { ascending: false }).limit(1);
+  const { error } = await supabase.from("format_sections").insert({ org_id: id, name: s(f, "name"), sort: (last?.[0]?.sort ?? 0) + 1 });
+  if (error) fail(id, "formats", f, error.message);
+  done(id, "formats", f, `Heading “${s(f, "name")}” added. Drag formats under it.`);
+}
+export async function renameSection(f: FormData) {
+  const { id, supabase } = await admin(f);
+  if (!s(f, "name")) fail(id, "formats", f, "A heading needs a name.");
+  const { error } = await supabase.from("format_sections").update({ name: s(f, "name") }).eq("id", s(f, "section")).eq("org_id", id);
+  if (error) fail(id, "formats", f, error.message);
+  done(id, "formats", f, "Heading renamed.");
+}
+export async function removeSection(f: FormData) {
+  const { id, supabase } = await admin(f);
+  const { error } = await supabase.from("format_sections").delete().eq("id", s(f, "section")).eq("org_id", id);
+  if (error) fail(id, "formats", f, error.message);
+  done(id, "formats", f, "Heading removed. Its formats moved to “No heading”.");
+}
+
+// Called by the drag-and-drop list: the full order of headings and formats.
+export async function saveOrder(org: string, sections: string[], formats: { id: string; section: string | null }[]) {
+  const ctx = await loadOrg(org);
+  if (!ctx.admin) return { error: "Only admins can change setup." };
+  const { supabase } = ctx;
+  const results = await Promise.all([
+    ...sections.map((sid, i) => supabase.from("format_sections").update({ sort: i }).eq("id", sid).eq("org_id", org)),
+    ...formats.map((fm, i) => supabase.from("formats").update({ sort: i, section_id: fm.section }).eq("id", fm.id).eq("org_id", org)),
+  ]);
+  const bad = results.find((r) => r.error);
+  revalidatePath(`/o/${org}`, "layout");
+  return bad ? { error: bad.error!.message } : {};
 }

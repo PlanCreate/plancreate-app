@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { loadOrg, setupSteps } from "@/lib/org";
 import * as A from "../actions";
+import { Arrange } from "../arrange";
 
 const TABS = ["general", "team", "formats", "ministries", "users", "look"] as const;
 
@@ -189,11 +190,18 @@ async function Team({ ctx, hidden }: P) {
 
 async function Formats({ ctx, hidden }: P) {
   const { supabase, org } = ctx;
-  const [{ data: fm }, { data: dl }, { data: team }] = await Promise.all([
+  const [{ data: fm }, { data: dl }, { data: team }, { data: secs }] = await Promise.all([
     supabase.from("formats").select("*").eq("org_id", org.id).order("sort").order("created_at"),
     supabase.from("format_deadlines").select("*").eq("org_id", org.id).order("days_before", { ascending: false }),
     supabase.from("members").select("id,name").eq("org_id", org.id).or("is_team.eq.true,is_manager.eq.true").order("name"),
+    supabase.from("format_sections").select("*").eq("org_id", org.id).order("sort").order("created_at"),
   ]);
+  // Headings in order, with formats under them; formats with no heading come first.
+  const loose = (fm ?? []).filter((h) => !h.section_id || !(secs ?? []).some((x) => x.id === h.section_id));
+  const groups = [
+    ...(loose.length || !(secs ?? []).length ? [{ id: null as string | null, name: (secs ?? []).length ? "No heading" : "Formats", formats: loose }] : []),
+    ...(secs ?? []).map((x) => ({ id: x.id as string | null, name: x.name, formats: (fm ?? []).filter((h) => h.section_id === x.id) })),
+  ];
   const pick = (name: string, val: string | null, label: string) => (
     <label>{label}
       <select name={name} defaultValue={val ?? ""}>
@@ -213,10 +221,39 @@ async function Formats({ ctx, hidden }: P) {
           <label>Cost in credits<input name="cost" type="number" min="0" step="0.25" placeholder="0" /></label>
           {pick("lead", null, "Default lead")}
           {pick("backup", null, "Back-up")}
+          {(secs ?? []).length > 0 && (
+            <label>Heading<select name="section" defaultValue={(secs ?? []).at(-1)?.id ?? ""}><option value="">No heading</option>{(secs ?? []).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
+          )}
         </div>
         <div><button className="pri">Add format</button></div>
       </form>
-      {(fm ?? []).map((h) => {
+      <div className="two" style={{ alignItems: "start" }}>
+        {(fm ?? []).length > 0 && (
+          <Arrange org={org.id} initial={groups.map((g) => ({ id: g.id, name: g.name, formats: g.formats.map((h) => ({ id: h.id, name: h.name })) }))} />
+        )}
+        <div className="g">
+          <form action={A.addSection} className="set">
+            {hidden}
+            <h3>Add a heading</h3>
+            <div className="row" style={{ alignItems: "end" }}>
+              <label style={{ flex: 1 }}>Heading name<input name="name" required placeholder="Video" /></label>
+              <button>Add heading</button>
+            </div>
+          </form>
+          {(secs ?? []).map((x) => (
+            <form key={x.id} action={A.renameSection} className="row" style={{ alignItems: "end" }}>
+              {hidden}<input type="hidden" name="section" value={x.id} />
+              <label style={{ flex: 1 }}>Heading<input name="name" defaultValue={x.name} required /></label>
+              <button>Rename</button>
+              <button formAction={A.removeSection}>Remove</button>
+            </form>
+          ))}
+        </div>
+      </div>
+      {groups.map((g) => (
+        <div key={g.id ?? "none"} className="g">
+          {(secs ?? []).length > 0 && <h2 style={{ marginTop: 6 }}>{g.name}</h2>}
+      {g.formats.map((h) => {
         const mine = (dl ?? []).filter((d) => d.format_id === h.id);
         return (
           <details key={h.id} className="set">
@@ -263,6 +300,8 @@ async function Formats({ ctx, hidden }: P) {
           </details>
         );
       })}
+        </div>
+      ))}
       {(fm ?? []).length === 0 && <p className="mute">No formats yet. Add the first one above.</p>}
     </div>
   );

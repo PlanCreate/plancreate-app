@@ -5,10 +5,11 @@ import { RequestForm } from "./form";
 export default async function Request({ params }: { params: Promise<{ org: string }> }) {
   const { org: id } = await params;
   const { supabase, org, me, staff, w } = await loadOrg(id);
-  const [{ data: allMins }, { data: mine }, { data: formats }] = await Promise.all([
+  const [{ data: allMins }, { data: mine }, { data: formats }, { data: secs }] = await Promise.all([
     supabase.from("ministries").select("id,name").eq("org_id", id).order("name"),
     supabase.from("ministry_members").select("ministry_id").eq("member_id", me.id).eq("status", "confirmed"),
-    supabase.from("formats").select("id,name,cost,request_days,ask").eq("org_id", id).order("sort").order("created_at"),
+    supabase.from("formats").select("id,name,cost,request_days,ask,section_id").eq("org_id", id).order("sort").order("created_at"),
+    supabase.from("format_sections").select("id,name").eq("org_id", id).order("sort").order("created_at"),
   ]);
   const myIds = new Set((mine ?? []).map((x) => x.ministry_id));
   // Your own ministries first; the media team can also request for any other.
@@ -28,7 +29,7 @@ export default async function Request({ params }: { params: Promise<{ org: strin
         ) : (formats ?? []).length === 0 ? (
           <p className="note">The media team hasn’t added any formats yet.</p>
         ) : (
-          <RequestForm org={id} today={today()} ministries={ministries} formats={(formats ?? []).map((f) => ({ ...f, cost: Number(f.cost) }))}
+          <RequestForm org={id} today={today()} ministries={ministries} formats={(formats ?? []).map((f) => ({ ...f, cost: Number(f.cost) }))} sections={secs ?? []}
             word={w.ministry} showCost={org.charge} />
         )}
       </div>

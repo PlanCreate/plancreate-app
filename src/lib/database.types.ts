@@ -331,6 +331,39 @@ export type Database = {
           },
         ]
       }
+      format_sections: {
+        Row: {
+          created_at: string
+          id: string
+          name: string
+          org_id: string
+          sort: number
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          name: string
+          org_id: string
+          sort?: number
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          name?: string
+          org_id?: string
+          sort?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "format_sections_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "orgs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       formats: {
         Row: {
           ask: string
@@ -346,6 +379,7 @@ export type Database = {
           per_week_cap: number | null
           request_days: number
           same_week_hours: number | null
+          section_id: string | null
           sort: number
         }
         ComputedFields: never
@@ -363,6 +397,7 @@ export type Database = {
           per_week_cap?: number | null
           request_days: number
           same_week_hours?: number | null
+          section_id?: string | null
           sort?: number
         }
         Update: {
@@ -379,6 +414,7 @@ export type Database = {
           per_week_cap?: number | null
           request_days?: number
           same_week_hours?: number | null
+          section_id?: string | null
           sort?: number
         }
         Relationships: [
@@ -401,6 +437,13 @@ export type Database = {
             columns: ["org_id"]
             isOneToOne: false
             referencedRelation: "orgs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "formats_section_id_fkey"
+            columns: ["section_id"]
+            isOneToOne: false
+            referencedRelation: "format_sections"
             referencedColumns: ["id"]
           },
         ]
@@ -975,6 +1018,7 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      claim_invites: { Args: Record<PropertyKey, never>; Returns: number }
       create_org: {
         Args: { org_mode?: string; org_name: string }
         Returns: string

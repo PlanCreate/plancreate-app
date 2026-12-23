@@ -3,15 +3,21 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { submitRequest } from "../campaigns/actions";
 
-type Fmt = { id: string; name: string; cost: number; request_days: number; ask: string };
+type Fmt = { id: string; name: string; cost: number; request_days: number; ask: string; section_id: string | null };
 type Min = { id: string; name: string; mine: boolean };
 
 const addDays = (d: string, n: number) => { const t = new Date(d + "T12:00:00Z"); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
 const nice = (d: string) => new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
 
-export function RequestForm({ org, today, ministries, formats, word, showCost }: {
-  org: string; today: string; ministries: Min[]; formats: Fmt[]; word: string; showCost: boolean;
+export function RequestForm({ org, today, ministries, formats, sections, word, showCost }: {
+  org: string; today: string; ministries: Min[]; formats: Fmt[]; sections: { id: string; name: string }[]; word: string; showCost: boolean;
 }) {
+  // Formats grouped under the headings the media team arranged.
+  const known = new Set(sections.map((x) => x.id));
+  const groups = [
+    { id: "", name: "", list: formats.filter((fm) => !fm.section_id || !known.has(fm.section_id)) },
+    ...sections.map((x) => ({ id: x.id, name: x.name, list: formats.filter((fm) => fm.section_id === x.id) })),
+  ].filter((g) => g.list.length);
   const router = useRouter();
   const [ministry, setMinistry] = useState(ministries.length === 1 ? ministries[0].id : "");
   const [f, setF] = useState({ title: "", event_date: "", where_text: "", audience: "", contact: "", message: "" });
@@ -70,7 +76,10 @@ export function RequestForm({ org, today, ministries, formats, word, showCost }:
 
       <fieldset className="set">
         <legend><b>What do you need?</b></legend>
-        {formats.map((fm) => {
+        {groups.map((g) => (
+          <div key={g.id || "none"} className="g" style={{ gap: 8 }}>
+            {g.name && <h3 style={{ marginTop: 6 }}>{g.name}</h3>}
+        {g.list.map((fm) => {
           const p = picked[fm.id];
           const first = p?.air[0];
           const isLate = first && addDays(first, -fm.request_days) < today;
@@ -108,6 +117,8 @@ export function RequestForm({ org, today, ministries, formats, word, showCost }:
             </div>
           );
         })}
+          </div>
+        ))}
       </fieldset>
 
       {late.length > 0 && <p className="err">{late.length === 1 ? "One format is" : `${late.length} formats are`} past the request deadline, so this whole request will wait for approval before design starts.</p>}
