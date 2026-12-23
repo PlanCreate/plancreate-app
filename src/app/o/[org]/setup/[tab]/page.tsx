@@ -327,8 +327,11 @@ async function Users({ ctx, hidden }: P) {
             <div className="two">
               <label>Name<input name="name" required /></label>
               <label>Email<input name="email" type="email" required /></label>
-              <label>{w.Ministry}<select name="ministry" required defaultValue=""><option value="" disabled>Choose…</option>{(ms ?? []).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label>
             </div>
+            <fieldset className="g" style={{ border: 0, padding: 0, margin: 0, gap: 6 }}>
+              <legend style={{ fontWeight: 500, marginBottom: 6 }}>{w.Ministries} they request for <span className="mute" style={{ fontWeight: 400 }}>(choose one or more)</span></legend>
+              <div className="row">{(ms ?? []).map((m) => <label key={m.id} className="chk"><input type="checkbox" name="ministry" value={m.id} /> {m.name}</label>)}</div>
+            </fieldset>
             <label className="chk"><input type="checkbox" name="send_now" defaultChecked={org.setup_done} /> Send their invitation email now</label>
             <div><button className="pri">Add user</button></div>
             <small className="mute">The invitation lets them sign in with this email. No password needed.</small>
@@ -346,11 +349,27 @@ async function Users({ ctx, hidden }: P) {
               return (
                 <form key={x.member_id} action={A.removeFromMinistry} className="row sp">
                   {hidden}<input type="hidden" name="ministry" value={m.id} /><input type="hidden" name="member" value={x.member_id} />
-                  <span>{p?.name}{p && (p.is_team || p.is_manager || p.is_admin) && <small className="mute"> · also on the media team</small>} <span className="mute">{p?.email}{p && !p.user_id ? (p.invited_at ? " · invited, hasn’t signed in yet" : " · not invited yet") : ""}</span></span>
+                  <span>{p?.name}{p && (p.is_team || p.is_manager || p.is_admin) && <small className="mute"> · also on the media team</small>}{(() => { const more = (mm ?? []).filter((y) => y.member_id === x.member_id && y.ministry_id !== m.id && y.status === "confirmed").map((y) => (ms ?? []).find((z) => z.id === y.ministry_id)?.name).filter(Boolean); return more.length ? <small className="mute"> · also {more.join(", ")}</small> : null; })()} <span className="mute">{p?.email}{p && !p.user_id ? (p.invited_at ? " · invited, hasn’t signed in yet" : " · not invited yet") : ""}</span></span>
                   <span className="row">{p && !p.user_id && <button className="lnk" formAction={A.reinvite} name="tab" value="users">{p.invited_at ? "Send invite again" : "Send invite"}</button>}<button className="lnk">Remove</button></span>
                 </form>
               );
             })}
+            {(() => {
+              const others = (people ?? []).filter((p) => !inIt.some((x) => x.member_id === p.id))
+                .sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email));
+              return others.length > 0 && (
+                <form action={A.addToMinistry} className="row" style={{ alignItems: "end" }}>
+                  {hidden}<input type="hidden" name="ministry" value={m.id} />
+                  <label style={{ flex: "1 1 220px" }}>Add someone already in {org.name}
+                    <select name="member" defaultValue="" required>
+                      <option value="" disabled>Choose…</option>
+                      {others.map((p) => <option key={p.id} value={p.id}>{p.name || p.email}{p.is_team || p.is_manager || p.is_admin ? " (media team)" : ""}</option>)}
+                    </select>
+                  </label>
+                  <button>Add to {m.name}</button>
+                </form>
+              );
+            })()}
           </section>
         );
       })}

@@ -173,8 +173,8 @@ export async function removeMinistry(f: FormData) {
 export async function inviteUser(f: FormData) {
   const { id, supabase, org } = await admin(f);
   const email = s(f, "email").toLowerCase();
-  const mid = s(f, "ministry");
-  if (!s(f, "name") || !email || !mid) fail(id, "users", f, "Add a name, an email address and a ministry.");
+  const mids = [...new Set(f.getAll("ministry").map(String).filter(Boolean))];
+  if (!s(f, "name") || !email || mids.length === 0) fail(id, "users", f, "Add a name, an email address and at least one ministry.");
   let memberId: string | undefined;
   const { data: existing } = await supabase.from("members").select("id,name,user_id,invited_at,is_team,is_manager,is_admin").eq("org_id", id).eq("email", email).maybeSingle();
   if (existing) memberId = existing.id;
@@ -183,16 +183,27 @@ export async function inviteUser(f: FormData) {
     if (error || !data) fail(id, "users", f, error?.message ?? "That didn’t save.");
     memberId = data.id;
   }
-  const { error } = await supabase.from("ministry_members").upsert({ ministry_id: mid, member_id: memberId, org_id: id, status: "confirmed" });
+  const { error } = await supabase.from("ministry_members").upsert(mids.map((m) => ({ ministry_id: m, member_id: memberId!, org_id: id, status: "confirmed" as const })));
   if (error) fail(id, "users", f, error.message);
-  const { data: min } = await supabase.from("ministries").select("name").eq("id", mid).maybeSingle();
+  const { data: minRows } = await supabase.from("ministries").select("name").in("id", mids);
+  const minNames = (minRows ?? []).map((m) => m.name).join(", ") || "these ministries";
   // Someone already in the account (for example a team member who also requests for a ministry) keeps their roles.
   if (existing && (existing.user_id || existing.invited_at || existing.is_team || existing.is_manager || existing.is_admin)) {
     const already = existing.user_id ? "They can already sign in, so no new invitation was sent." : existing.invited_at ? "Their invitation was already sent." : "Send their invitation from the Team tab.";
-    done(id, "users", f, `${existing.name || email} can now request for ${min?.name ?? "this ministry"}, as well as keeping their team roles. ${already}`);
+    done(id, "users", f, `${existing.name || email} can now request for ${minNames}${existing.is_team || existing.is_manager || existing.is_admin ? ", as well as keeping their team roles" : ""}. ${already}`);
   }
   const note = on(f, "send_now") ? await invite(supabase, memberId!, email, org.name) : "No invitation sent yet. Use “Send invitations” when you’re ready.";
-  done(id, "users", f, `${s(f, "name")} added. ${note}`);
+  done(id, "users", f, `${s(f, "name")} added to ${minNames}. ${note}`);
+}
+
+// Add someone already in the account to another ministry.
+export async function addToMinistry(f: FormData) {
+  const { id, supabase } = await admin(f);
+  const mid = s(f, "ministry"), member = s(f, "member");
+  if (!mid || !member) fail(id, "users", f, "Choose a person to add.");
+  const { error } = await supabase.from("ministry_members").upsert({ ministry_id: mid, member_id: member, org_id: id, status: "confirmed" });
+  if (error) fail(id, "users", f, error.message);
+  done(id, "users", f, "Added. They’ll choose which one they’re requesting for on the request form.");
 }
 export async function confirmUser(f: FormData) {
   const { id, supabase } = await admin(f);
