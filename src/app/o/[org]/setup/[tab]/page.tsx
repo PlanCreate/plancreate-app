@@ -17,6 +17,14 @@ export default async function Setup({ params, searchParams }: {
   const { org, w } = ctx;
   const names: Record<string, string> = { general: "General", team: "Team", formats: "Formats", ministries: w.Ministries, users: "Users", look: "Look" };
 
+  // Mark Team and Users when someone there hasn't been sent an invitation yet.
+  const { data: notSent } = await ctx.supabase.from("members").select("is_team,is_manager,is_admin")
+    .eq("org_id", id).is("user_id", null).is("invited_at", null);
+  const waiting = {
+    team: (notSent ?? []).filter((m) => m.is_team || m.is_manager || m.is_admin).length,
+    users: (notSent ?? []).filter((m) => !m.is_team && !m.is_manager && !m.is_admin).length,
+  };
+
   // Step bar while setup is unfinished.
   let bar = null;
   if (!org.setup_done) {
@@ -50,7 +58,12 @@ export default async function Setup({ params, searchParams }: {
       <div className="pad">
         <nav className="tabs" aria-label="Setup sections">
           {TABS.map((t) => (
-            <Link key={t} href={`/o/${id}/setup/${t}`} aria-current={t === tab ? "page" : undefined}>{names[t]}</Link>
+            <Link key={t} href={`/o/${id}/setup/${t}`} aria-current={t === tab ? "page" : undefined}>
+              {names[t]}
+              {(t === "team" || t === "users") && waiting[t] > 0 && (
+                <span className="star" title={`${waiting[t]} not invited yet`} aria-label={`, ${waiting[t]} not invited yet`}>*</span>
+              )}
+            </Link>
           ))}
         </nav>
         {q.ok && <p className="note ok" role="status" style={{ marginBottom: 14 }}>{q.ok}</p>}

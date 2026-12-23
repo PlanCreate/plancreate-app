@@ -51,3 +51,4 @@ table.list { width: 100%; border-collapse: collapse; }
 table.list th, table.list td { text-align: left; padding: 9px 6px; border-top: 1px solid var(--line); vertical-align: top; }
 table.list th { font-size: 13px; color: var(--mute); border-top: 0; }
 .err { background: #fbe9e7; color: var(--hot); border-radius: 6px; padding: 10px 12px; }
+.tabs .star { color: var(--hot); font-weight: 700; margin-left: 2px; }
