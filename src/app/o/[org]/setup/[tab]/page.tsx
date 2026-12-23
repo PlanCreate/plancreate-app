@@ -138,7 +138,7 @@ async function Team({ ctx, hidden }: P) {
           <div className="row">
             <button className="pri">Save</button>
             {m.id !== me.id && <button formAction={A.removeMember}>Remove</button>}
-            {!m.user_id && <small className="mute">Hasn’t signed in yet.</small>}
+            {!m.user_id && <><small className="mute">Hasn’t signed in yet.</small><button className="lnk" formAction={A.reinvite} name="tab" value="team">Send invite again</button></>}
           </div>
         </form>
       ))}
@@ -307,7 +307,7 @@ async function Users({ ctx, hidden }: P) {
               <label>{w.Ministry}<select name="ministry" required defaultValue=""><option value="" disabled>Choose…</option>{(ms ?? []).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label>
             </div>
             <div><button className="pri">Add user</button></div>
-            <small className="mute">Then send them the PlanCreate link. They sign in with this email address; no password needed.</small>
+            <small className="mute">They get an email inviting them to sign in. No password needed.</small>
           </>
         )}
       </form>
@@ -323,7 +323,7 @@ async function Users({ ctx, hidden }: P) {
                 <form key={x.member_id} action={A.removeFromMinistry} className="row sp">
                   {hidden}<input type="hidden" name="ministry" value={m.id} /><input type="hidden" name="member" value={x.member_id} />
                   <span>{p?.name} <span className="mute">{p?.email}{p && !p.user_id ? " · hasn’t signed in yet" : ""}</span></span>
-                  <button className="lnk">Remove</button>
+                  <span className="row">{p && !p.user_id && <button className="lnk" formAction={A.reinvite} name="tab" value="users">Send invite again</button>}<button className="lnk">Remove</button></span>
                 </form>
               );
             })}
