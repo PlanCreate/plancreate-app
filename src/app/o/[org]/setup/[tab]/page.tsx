@@ -61,7 +61,7 @@ export default async function Setup({ params, searchParams }: {
             <Link key={t} href={`/o/${id}/setup/${t}`} aria-current={t === tab ? "page" : undefined}>
               {names[t]}
               {(t === "team" || t === "users") && waiting[t] > 0 && (
-                <span className="star" title={`${waiting[t]} not invited yet`} aria-label={`, ${waiting[t]} not invited yet`}>*</span>
+                <span className="star" data-tip={`${waiting[t]} not invited yet`} aria-label={`, ${waiting[t]} not invited yet`}>*</span>
               )}
             </Link>
           ))}
