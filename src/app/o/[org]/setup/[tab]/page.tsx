@@ -124,6 +124,12 @@ async function Team({ ctx, hidden }: P) {
   const { supabase, org, me } = ctx;
   const { data: people } = await supabase.from("members").select("*").eq("org_id", org.id)
     .or("is_team.eq.true,is_manager.eq.true,is_admin.eq.true").order("name");
+  const [{ data: mins }, { data: links }] = await Promise.all([
+    supabase.from("ministries").select("id,name").eq("org_id", org.id),
+    supabase.from("ministry_members").select("ministry_id,member_id").eq("org_id", org.id).eq("status", "confirmed"),
+  ]);
+  const requestsFor = (mid: string) => (links ?? []).filter((l) => l.member_id === mid)
+    .map((l) => (mins ?? []).find((m) => m.id === l.ministry_id)?.name).filter(Boolean);
   const roles = (m?: { jobs: string[] }) => (
     <div className="row">
       {[...new Set([...org.jobs, ...(m?.jobs ?? [])])].map((j) => (
@@ -149,6 +155,7 @@ async function Team({ ctx, hidden }: P) {
             <label className="chk"><input type="checkbox" name="is_admin" defaultChecked={m.is_admin} disabled={m.id === me.id} /> Admin{m.id === me.id ? " (you)" : ""}</label>
           </div>
           {roles(m)}
+          {requestsFor(m.id).length > 0 && <small className="mute">Also requests designs for: {requestsFor(m.id).join(", ")}. Change this on the Users tab.</small>}
           <div className="row">
             <button className="pri">Save</button>
             {m.id !== me.id && <button formAction={A.removeMember}>Remove</button>}
@@ -303,7 +310,7 @@ async function Users({ ctx, hidden }: P) {
   const pending = (mm ?? []).filter((x) => x.status === "pending");
   return (
     <div className="g">
-      <p className="mute">Users request designs. They see only their {w.ministries}’ campaigns{org.charge ? " and budgets" : ""}.</p>
+      <p className="mute">Users request designs. They see only their {w.ministries}’ campaigns{org.charge ? " and budgets" : ""}. Someone on your media team can be a user too: add them here with the same email and they keep their team roles.</p>
       <InviteBar ctx={ctx} hidden={hidden} tab="users" waiting={(people ?? []).filter((p) => !p.user_id && !p.invited_at && !p.is_team && !p.is_manager && !p.is_admin && (mm ?? []).some((x) => x.member_id === p.id)).length} />
       {pending.map((x) => (
         <form key={x.ministry_id + x.member_id} action={A.confirmUser} className="note row sp">
@@ -339,7 +346,7 @@ async function Users({ ctx, hidden }: P) {
               return (
                 <form key={x.member_id} action={A.removeFromMinistry} className="row sp">
                   {hidden}<input type="hidden" name="ministry" value={m.id} /><input type="hidden" name="member" value={x.member_id} />
-                  <span>{p?.name} <span className="mute">{p?.email}{p && !p.user_id ? (p.invited_at ? " · invited, hasn’t signed in yet" : " · not invited yet") : ""}</span></span>
+                  <span>{p?.name}{p && (p.is_team || p.is_manager || p.is_admin) && <small className="mute"> · also on the media team</small>} <span className="mute">{p?.email}{p && !p.user_id ? (p.invited_at ? " · invited, hasn’t signed in yet" : " · not invited yet") : ""}</span></span>
                   <span className="row">{p && !p.user_id && <button className="lnk" formAction={A.reinvite} name="tab" value="users">{p.invited_at ? "Send invite again" : "Send invite"}</button>}<button className="lnk">Remove</button></span>
                 </form>
               );
