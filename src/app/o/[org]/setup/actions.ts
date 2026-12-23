@@ -53,7 +53,7 @@ export async function saveGeneral(f: FormData) {
     period: (["month", "quarter", "year"].includes(s(f, "period")) ? s(f, "period") : "quarter") as "month",
     money_view: (["admins", "managers", "team"].includes(s(f, "money_view")) ? s(f, "money_view") : "admins") as "admins",
     jobs: list(s(f, "jobs")),
-    head_color: s(f, "head_color") || null,
+    head_color: s(f, "reset_color") === "1" ? null : s(f, "head_color") || null,
     features: { time: on(f, "f_time"), retainer: on(f, "f_retainer"), nudge: on(f, "f_nudge"), away: on(f, "f_away") },
   }).eq("id", id);
   if (error) fail(id, "general", f, error.message);

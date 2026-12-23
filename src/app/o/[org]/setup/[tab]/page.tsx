@@ -394,7 +394,11 @@ function Look({ ctx, hidden }: P) {
       <input type="hidden" name="money_view" value={org.money_view} />
       <input type="hidden" name="jobs" value={org.jobs.join(", ")} />
       {Object.entries(org.features as Record<string, boolean>).filter(([, v]) => v).map(([k]) => <input key={k} type="hidden" name={`f_${k}`} value="on" />)}
-      <label>Header color<input type="color" name="head_color" defaultValue={org.head_color ?? "#262626"} style={{ width: 90, padding: 4 }} /></label>
+      <div className="row" style={{ alignItems: "end" }}>
+        <label>Header color<input type="color" name="head_color" defaultValue={org.head_color ?? "#262626"} style={{ width: 90, padding: 4 }} /></label>
+        <button name="reset_color" value="1" disabled={!org.head_color}>Default</button>
+      </div>
+      <small className="mute">{org.head_color ? "Default puts back PlanCreate’s dark gray." : "Using PlanCreate’s default dark gray."}</small>
       <small className="mute">Logo upload comes in the next stage.</small>
       <div><button className="pri">Save</button></div>
     </form>
