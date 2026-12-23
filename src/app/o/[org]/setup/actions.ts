@@ -235,7 +235,11 @@ export async function inviteAll(f: FormData) {
   const { id, supabase, org } = await admin(f);
   const tab = s(f, "tab") === "users" ? "users" : "team";
   let q = supabase.from("members").select("id,email").eq("org_id", id).is("user_id", null).is("invited_at", null);
-  q = tab === "team" ? q.or("is_team.eq.true,is_manager.eq.true,is_admin.eq.true") : q.eq("is_team", false).eq("is_manager", false).eq("is_admin", false);
+  if (tab === "team") q = q.or("is_team.eq.true,is_manager.eq.true,is_admin.eq.true");
+  else {
+    const { data: inMin } = await supabase.from("ministry_members").select("member_id").eq("org_id", id);
+    q = q.in("id", [...new Set((inMin ?? []).map((x) => x.member_id))]);
+  }
   const { data: list } = await q;
   if (!list?.length) fail(id, tab, f, "Everyone here has already been invited.");
   let sent = 0, off = false;

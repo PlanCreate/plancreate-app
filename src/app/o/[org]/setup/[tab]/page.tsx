@@ -18,11 +18,15 @@ export default async function Setup({ params, searchParams }: {
   const names: Record<string, string> = { general: "General", team: "Team", formats: "Formats", ministries: w.Ministries, users: "Users", look: "Look" };
 
   // Mark Team and Users when someone there hasn't been sent an invitation yet.
-  const { data: notSent } = await ctx.supabase.from("members").select("is_team,is_manager,is_admin")
-    .eq("org_id", id).is("user_id", null).is("invited_at", null);
+  // Someone on the team who also requests for a ministry counts on both tabs; one invitation covers both.
+  const [{ data: notSent }, { data: inMin }] = await Promise.all([
+    ctx.supabase.from("members").select("id,is_team,is_manager,is_admin").eq("org_id", id).is("user_id", null).is("invited_at", null),
+    ctx.supabase.from("ministry_members").select("member_id").eq("org_id", id),
+  ]);
+  const inAny = new Set((inMin ?? []).map((x) => x.member_id));
   const waiting = {
     team: (notSent ?? []).filter((m) => m.is_team || m.is_manager || m.is_admin).length,
-    users: (notSent ?? []).filter((m) => !m.is_team && !m.is_manager && !m.is_admin).length,
+    users: (notSent ?? []).filter((m) => inAny.has(m.id)).length,
   };
 
   // Step bar while setup is unfinished.
@@ -311,7 +315,7 @@ async function Users({ ctx, hidden }: P) {
   return (
     <div className="g">
       <p className="mute">Users request designs. They see only their {w.ministries}’ campaigns{org.charge ? " and budgets" : ""}. Someone on your media team can be a user too: add them here with the same email and they keep their team roles.</p>
-      <InviteBar ctx={ctx} hidden={hidden} tab="users" waiting={(people ?? []).filter((p) => !p.user_id && !p.invited_at && !p.is_team && !p.is_manager && !p.is_admin && (mm ?? []).some((x) => x.member_id === p.id)).length} />
+      <InviteBar ctx={ctx} hidden={hidden} tab="users" waiting={(people ?? []).filter((p) => !p.user_id && !p.invited_at && (mm ?? []).some((x) => x.member_id === p.id)).length} />
       {pending.map((x) => (
         <form key={x.ministry_id + x.member_id} action={A.confirmUser} className="note row sp">
           {hidden}<input type="hidden" name="ministry" value={x.ministry_id} /><input type="hidden" name="member" value={x.member_id} />
